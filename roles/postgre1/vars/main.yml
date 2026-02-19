@@ -1,0 +1,4 @@
+pg_version: "16" 
+pg_user: "postgres"
+pg_group: "postgres"
+pg_data_dir: "/var/lib/postgresql/{{ pg_version }}/main"

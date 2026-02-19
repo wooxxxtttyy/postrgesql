@@ -1,0 +1,4 @@
+pg_data_dir: "/pg_data/16/"
+pg_instance_user: "pgbench"
+pg_instance_db: "bench"
+postgresql_conf_path: "/etc/postgresql/16/main/postgresql.conf"

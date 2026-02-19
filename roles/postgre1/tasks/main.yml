@@ -1,0 +1,28 @@
+- name: stop PostgreSQL if running
+  ansible.builtin.systemd:
+    name: postgresql
+    state: stopped
+  ignore_errors: true
+
+- name: backup old data directory if exists
+  ansible.builtin.command:
+    cmd: mv "{{ pg_data_dir }}" "{{ pg_data_dir }}_old"
+  ignore_errors: true
+
+- name: create fresh data directory
+  ansible.builtin.file:
+    path: "{{ pg_data_dir }}"
+    state: directory
+    owner: "{{ pg_user }}"
+    group: "{{ pg_group }}"
+    mode: '0700'
+
+- name: start PostgreSQL on replica
+  ansible.builtin.systemd:
+    name: postgresql
+    state: started
+    enabled: yes
+
+- name: wait for PostgreSQL to start
+  ansible.builtin.pause:
+    seconds: 5

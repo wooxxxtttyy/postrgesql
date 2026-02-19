@@ -1,0 +1,107 @@
+# - name: upgrade
+#   ansible.builtin.apt:
+#     upgrade: dist
+
+- name: update
+  ansible.builtin.apt:
+    name: "*"
+    state: latest
+    update_cache: yes
+
+- name: install psycopg2 for Ansible modules
+  ansible.builtin.package:
+    name: python3-psycopg2
+    state: present
+  become: true
+  become_user: root
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: install PostgreSQL 16
+  ansible.builtin.apt:
+    name:
+      - postgresql-16
+      - postgresql-client-16
+      - postgresql-contrib
+    state: present
+
+- name: set ownership for /pg_data/16/
+  ansible.builtin.file:
+    path: "{{ pg_data_dir }}"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: '0700'
+  become: true
+  become_user: root
+
+# - name: set data_directory in postgresql.conf
+#   ansible.builtin.lineinfile:
+#     path: "{{ postgresql_conf_path }}"
+#     regexp: '^data_directory\s*='
+#     line: "data_directory = '{{ pg_data_dir }}'"
+#     state: present
+#     backup: yes
+#   become: true
+#   become_user: root
+
+- name: start PostgreSQL
+  ansible.builtin.service:
+    name: postgresql
+    state: started
+    enabled: yes
+
+- name: create pg_log directory
+  ansible.builtin.file:
+    path: "{{ pg_data_dir }}/pg_log"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: '0700'
+  become: true
+
+- name: configure query logging in postgresql.conf
+  ansible.builtin.blockinfile:
+    path: "{{ postgresql_conf_path }}"
+    backup: yes
+    marker: "# {mark} ANSIBLE MANAGED QUERY LOGGING CONFIGURATION"
+    block: |
+      log_statement = 'all'           # все sql запросы 
+      log_min_duration_statement = 0   # все запросы 
+      log_duration = on                # длительность каждого выполненного запроса
+      log_line_prefix = '%t [%p]: '    # id процесса
+      log_lock_waits = on                # логировать длительные ожидания блокировок
+      log_temp_files = 0                  # логировать использование всех временных файлов
+  become: true
+  become_user: root
+  notify: restart postgresql
+  tags: logging
+
+- name: create pgbench user with full access to bench DB
+  community.postgresql.postgresql_user:
+    db: "{{ pg_instance_db }}"
+    name: "{{ pg_instance_user }}"
+    password: "1234qwer"
+    priv: "ALL"
+    state: present
+  become_user: postgres
+
+- name: create bench database if not exists
+  community.postgresql.postgresql_db:
+    name: "{{ pg_instance_db }}"
+    login_unix_socket: /var/run/postgresql 
+    state: present
+  become: true
+  become_user: postgres
+
+- name: install PostgreSQL extensions in bench database
+  community.postgresql.postgresql_ext:
+    db: "{{ pg_instance_db }}"
+    name: "{{ item }}"
+    state: present
+  become: true
+  become_user: postgres
+  loop:
+    - pg_stat_statements
+    - pgcrypto
+    - hstore
+    - dblink
